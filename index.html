@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Pull-Up Trainer">
+  <meta name="theme-color" content="#1e1b4b">
+  <title>Pull-Up Trainer</title>
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%238b5cf6' width='100' height='100' rx='20'/><text x='50' y='65' font-size='50' text-anchor='middle' fill='white'>💪</text></svg>">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0; }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    button:active { transform: scale(0.95) !important; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // Clear graduation criteria for each level
+    const LEVELS = [
+      {
+        id: 1,
+        name: "Dead Hang",
+        instruction: "Grab bar. Hang. Don't die.",
+        target: "45 sec",
+        timerSeconds: 45,
+        exerciseType: 'timed',
+        graduation: { setsPerDay: 3, daysRequired: 3, description: "3 sets × 3 days" },
+        tips: [
+          "Grip the bar shoulder-width apart",
+          "Keep arms fully extended",
+          "Engage your core slightly",
+          "Breathe steadily - don't hold your breath"
+        ]
+      },
+      {
+        id: 2,
+        name: "Scapular Pulls",
+        instruction: "Hang. Squeeze shoulders down. Look smug.",
+        target: "10 reps",
+        reps: 10,
+        exerciseType: 'reps',
+        graduation: { setsPerDay: 3, daysRequired: 3, description: "3 sets × 3 days" },
+        tips: [
+          "Start from a dead hang",
+          "Pull shoulder blades down and back",
+          "Keep arms straight throughout",
+          "Hold the squeeze for 2 seconds"
+        ]
+      },
+      {
+        id: 3,
+        name: "Inverted Rows",
+        instruction: "Bar at hips. Pull chest up. Feel heroic.",
+        target: "12 reps",
+        reps: 12,
+        exerciseType: 'reps',
+        graduation: { setsPerDay: 3, daysRequired: 3, description: "3 sets × 3 days" },
+        tips: [
+          "Set bar at hip height",
+          "Keep body in a straight line",
+          "Pull chest to touch the bar",
+          "Lower with control"
+        ]
+      },
+      {
+        id: 4,
+        name: "Band Assisted",
+        instruction: "Loop band. Step in. Pull like you mean it.",
+        target: "8 reps",
+        reps: 8,
+        exerciseType: 'reps',
+        graduation: { setsPerDay: 3, daysRequired: 5, description: "3 sets × 5 days" },
+        tips: [
+          "Use the lightest band you can",
+          "Place band under knee or foot",
+          "Pull until chin clears the bar",
+          "Lower slowly - don't drop"
+        ]
+      },
+      {
+        id: 5,
+        name: "Negatives",
+        instruction: "Jump up. Lower sloooowly. Embrace the burn.",
+        target: "5 sec × 5",
+        timerSeconds: 5,
+        reps: 5,
+        exerciseType: 'negative',
+        graduation: { setsPerDay: 3, daysRequired: 5, description: "3 sets × 5 days" },
+        tips: [
+          "Jump to chin-over-bar position",
+          "Lower for a full 5 seconds",
+          "Control the descent",
+          "Reset completely between reps"
+        ]
+      },
+      {
+        id: 6,
+        name: "Full Pull-up",
+        instruction: "Dead hang. Pull. Chin over bar. You legend.",
+        target: "1+ reps",
+        reps: 1,
+        exerciseType: 'reps',
+        graduation: { setsPerDay: 3, daysRequired: null, description: "You made it! 🎉" },
+        tips: [
+          "Start from a complete dead hang",
+          "Initiate with scapular pull",
+          "Drive elbows down and back",
+          "Get chin clearly over the bar"
+        ]
+      }
+    ];
+
+    const MOTIVATIONAL_MESSAGES = [
+      "💪 Beast mode!", "🔥 Gains incoming!", "⚡ One step closer!",
+      "🦍 Gorilla strength!", "🎯 Nailed it!", "🚀 To the moon!",
+      "👊 Crushed it!", "🏆 Champion!", "💥 Boom!", "🌟 Star!"
+    ];
+
+    const MID_TIMER_PHRASES = [
+      "You got this!", "Keep holding!", "Stay strong!", "Almost there!",
+      "Don't let go!", "You're doing great!", "Grip it!", "Hold tight!",
+      "Power through!", "So strong!",
+      "Pretend you're a sloth!", "Gravity is just a suggestion!",
+      "Your ancestors would be proud!", "Channel your inner monkey!",
+      "The bar misses you already!", "Imagine you're hanging over lava!",
+      "This is easier than Mondays!", "Your grip is legendary!",
+      "Dangling like a pro!", "Who needs the ground anyway?",
+      "You're basically Spider-Man now!", "The floor is lava!",
+      "Hang in there! Get it?", "Gravity? Never heard of her!",
+      "Your arms aren't even tired! Okay maybe a little."
+    ];
+
+    const createBeep = (frequency, duration) => {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {}
+    };
+
+    // Global voice reference
+    let selectedVoice = null;
+
+    const speak = (text, rate = 1) => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = rate;
+        if (selectedVoice) {
+          u.voice = selectedVoice;
+        }
+        window.speechSynthesis.speak(u);
+      }
+    };
+
+    const setGlobalVoice = (voice) => {
+      selectedVoice = voice;
+    };
+
+    const ExerciseAnimation = ({ levelId }) => {
+      const [frame, setFrame] = useState(0);
+      useEffect(() => {
+        const interval = setInterval(() => setFrame(f => (f + 1) % 60), 50);
+        return () => clearInterval(interval);
+      }, []);
+
+      const animations = {
+        1: () => {
+          const sway = Math.sin(frame * 0.1) * 3;
+          return (
+            <svg viewBox="0 0 200 180" style={{ width: '100%', maxWidth: '180px' }}>
+              <rect x="20" y="20" width="160" height="8" rx="4" fill="#8b5cf6" />
+              <circle cx={100 + sway} cy="50" r="14" fill="#e2e8f0" />
+              <line x1={100 + sway} y1="64" x2={100 + sway * 0.5} y2="115" stroke="#e2e8f0" strokeWidth="6" strokeLinecap="round" />
+              <line x1={100 + sway} y1="74" x2="70" y2="28" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1={100 + sway} y1="74" x2="130" y2="28" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="70" cy="24" r="5" fill="#a78bfa" />
+              <circle cx="130" cy="24" r="5" fill="#a78bfa" />
+              <line x1={100 + sway * 0.5} y1="115" x2={90 + sway * 0.3} y2="155" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1={100 + sway * 0.5} y1="115" x2={110 + sway * 0.3} y2="155" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <text x="100" y="175" textAnchor="middle" fill="#94a3b8" fontSize="11">Just hang!</text>
+            </svg>
+          );
+        },
+        2: () => {
+          const pull = Math.sin(frame * 0.08);
+          const shoulderY = 75 + pull * 10;
+          return (
+            <svg viewBox="0 0 200 180" style={{ width: '100%', maxWidth: '180px' }}>
+              <rect x="20" y="20" width="160" height="8" rx="4" fill="#8b5cf6" />
+              <circle cx="100" cy={42 + pull * 8} r="14" fill="#e2e8f0" />
+              <ellipse cx="100" cy={shoulderY} rx="22" ry="7" fill={pull < 0 ? "#22c55e" : "#64748b"} opacity="0.5" />
+              <line x1="100" y1={65 + pull * 8} x2="100" y2={115 + pull * 5} stroke="#e2e8f0" strokeWidth="6" strokeLinecap="round" />
+              <line x1="100" y1={shoulderY} x2="70" y2="28" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={shoulderY} x2="130" y2="28" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="70" cy="24" r="5" fill="#a78bfa" />
+              <circle cx="130" cy="24" r="5" fill="#a78bfa" />
+              <line x1="100" y1={115 + pull * 5} x2="90" y2="155" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={115 + pull * 5} x2="110" y2="155" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              {pull < 0 && <path d="M55 65 L55 50 L50 55 M55 50 L60 55" stroke="#22c55e" strokeWidth="2" fill="none" />}
+              {pull < 0 && <path d="M145 65 L145 50 L140 55 M145 50 L150 55" stroke="#22c55e" strokeWidth="2" fill="none" />}
+              <text x="100" y="175" textAnchor="middle" fill="#94a3b8" fontSize="10">Shoulders down!</text>
+            </svg>
+          );
+        },
+        3: () => {
+          const pull = (Math.sin(frame * 0.08) + 1) / 2;
+          const headX = 55 + pull * 35;
+          const headY = 45 + (1 - pull) * 25;
+          return (
+            <svg viewBox="0 0 200 180" style={{ width: '100%', maxWidth: '180px' }}>
+              <rect x="25" y="65" width="8" height="90" rx="4" fill="#8b5cf6" />
+              <rect x="20" y="60" width="18" height="10" rx="3" fill="#8b5cf6" />
+              <circle cx={headX} cy={headY} r="11" fill="#e2e8f0" />
+              <line x1={headX + 8} y1={headY + 5} x2="140" y2="125" stroke="#e2e8f0" strokeWidth="6" strokeLinecap="round" />
+              <line x1={headX - 3} y1={headY + 12} x2="33" y2={75 + pull * 8} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="33" cy={75 + pull * 8} r="4" fill="#a78bfa" />
+              <line x1="140" y1="125" x2="155" y2="145" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="140" y1="125" x2="150" y2="150" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="145" y1="155" x2="175" y2="155" stroke="#64748b" strokeWidth="3" />
+              {pull > 0.7 && <circle cx="45" cy={headY + 18} r="3" fill="#22c55e" />}
+              <text x="100" y="175" textAnchor="middle" fill="#94a3b8" fontSize="10">Chest to bar!</text>
+            </svg>
+          );
+        },
+        4: () => {
+          const pull = (Math.sin(frame * 0.08) + 1) / 2;
+          const bodyY = 125 - pull * 60;
+          const headY = bodyY - 25;
+          return (
+            <svg viewBox="0 0 200 180" style={{ width: '100%', maxWidth: '180px' }}>
+              <rect x="20" y="20" width="160" height="8" rx="4" fill="#8b5cf6" />
+              <path d={`M100 28 Q${88 - pull * 8} ${65 + (1-pull) * 35} 100 ${bodyY + 35}`} stroke="#f59e0b" strokeWidth="4" fill="none" strokeDasharray="6 3" />
+              <circle cx="100" cy={headY} r="14" fill="#e2e8f0" />
+              <line x1="100" y1={headY + 14} x2="100" y2={bodyY + 18} stroke="#e2e8f0" strokeWidth="6" strokeLinecap="round" />
+              <line x1="100" y1={headY + 18} x2={68 + pull * 8} y2={28 + (1-pull) * 18} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={headY + 18} x2={132 - pull * 8} y2={28 + (1-pull) * 18} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="70" cy="24" r="5" fill="#a78bfa" />
+              <circle cx="130" cy="24" r="5" fill="#a78bfa" />
+              <line x1="100" y1={bodyY + 18} x2="90" y2={bodyY + 45} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={bodyY + 18} x2="110" y2={bodyY + 45} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="100" cy={bodyY + 35} r="4" fill="#f59e0b" />
+              {pull > 0.8 && <text x="145" y="42" fill="#22c55e" fontSize="9">✓ Chin over!</text>}
+              <text x="100" y="175" textAnchor="middle" fill="#94a3b8" fontSize="10">Band assists</text>
+            </svg>
+          );
+        },
+        5: () => {
+          const phase = (frame % 60) / 60;
+          const bodyY = 55 + phase * 60;
+          const headY = bodyY - 22;
+          return (
+            <svg viewBox="0 0 200 180" style={{ width: '100%', maxWidth: '180px' }}>
+              <rect x="20" y="20" width="160" height="8" rx="4" fill="#8b5cf6" />
+              <path d="M165 45 L165 100 L157 92 M165 100 L173 92" stroke="#ef4444" strokeWidth="2" fill="none" />
+              <text x="165" y="115" textAnchor="middle" fill="#ef4444" fontSize="9">SLOW</text>
+              <circle cx="100" cy={headY} r="14" fill="#e2e8f0" />
+              <line x1="100" y1={headY + 14} x2="100" y2={bodyY + 25} stroke="#e2e8f0" strokeWidth="6" strokeLinecap="round" />
+              <line x1="100" y1={headY + 14} x2={68 + (1-phase) * 4} y2={28 + phase * 25} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={headY + 14} x2={132 - (1-phase) * 4} y2={28 + phase * 25} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="70" cy="24" r="5" fill="#a78bfa" />
+              <circle cx="130" cy="24" r="5" fill="#a78bfa" />
+              <line x1="100" y1={bodyY + 25} x2="90" y2={bodyY + 48} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={bodyY + 25} x2="110" y2={bodyY + 48} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <text x="30" y="50" fill="#fbbf24" fontSize="11" fontWeight="bold">{Math.ceil(5 - phase * 5)}s</text>
+              <text x="100" y="175" textAnchor="middle" fill="#94a3b8" fontSize="10">5 sec down</text>
+            </svg>
+          );
+        },
+        6: () => {
+          const pull = (Math.sin(frame * 0.1) + 1) / 2;
+          const bodyY = 125 - pull * 70;
+          const headY = bodyY - 22;
+          return (
+            <svg viewBox="0 0 200 180" style={{ width: '100%', maxWidth: '180px' }}>
+              <rect x="20" y="20" width="160" height="8" rx="4" fill="#8b5cf6" />
+              {pull > 0.9 && (
+                <>
+                  <circle cx="50" cy="12" r="3" fill="#fbbf24" />
+                  <circle cx="150" cy="12" r="3" fill="#fbbf24" />
+                  <circle cx="100" cy="8" r="4" fill="#22c55e" />
+                </>
+              )}
+              <circle cx="100" cy={headY} r="14" fill="#e2e8f0" />
+              <line x1="100" y1={headY + 14} x2="100" y2={bodyY + 25} stroke="#e2e8f0" strokeWidth="6" strokeLinecap="round" />
+              <line x1="100" y1={headY + 14} x2={63 + pull * 12} y2={28 + (1-pull) * 30} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={headY + 14} x2={137 - pull * 12} y2={28 + (1-pull) * 30} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="70" cy="24" r="5" fill="#a78bfa" />
+              <circle cx="130" cy="24" r="5" fill="#a78bfa" />
+              <line x1="100" y1={bodyY + 25} x2="90" y2={bodyY + 48} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              <line x1="100" y1={bodyY + 25} x2="110" y2={bodyY + 48} stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+              {pull > 0.9 ? (
+                <text x="100" y="175" textAnchor="middle" fill="#22c55e" fontSize="11" fontWeight="bold">LEGEND! 🏆</text>
+              ) : (
+                <text x="100" y="175" textAnchor="middle" fill="#94a3b8" fontSize="10">Full range!</text>
+              )}
+            </svg>
+          );
+        }
+      };
+
+      return (
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '12px' }}>
+          {animations[levelId]?.()}
+        </div>
+      );
+    };
+
+    function PullUpTrainer() {
+      const [currentLevel, setCurrentLevel] = useState(() => {
+        const saved = localStorage.getItem('pullup-level');
+        return saved ? parseInt(saved, 10) : 1;
+      });
+
+      const [setsToday, setSetsToday] = useState(() => {
+        const saved = localStorage.getItem('pullup-sets-today');
+        const savedDate = localStorage.getItem('pullup-date');
+        const today = new Date().toDateString();
+        return (savedDate === today && saved) ? parseInt(saved, 10) : 0;
+      });
+
+      const [graduationProgress, setGraduationProgress] = useState(() => {
+        const saved = localStorage.getItem('pullup-graduation');
+        return saved ? JSON.parse(saved) : {};
+      });
+
+      const [showTips, setShowTips] = useState(false);
+      const [motivation, setMotivation] = useState('');
+      const [showMotivation, setShowMotivation] = useState(false);
+      const [showGraduationCelebration, setShowGraduationCelebration] = useState(false);
+
+      const [timerActive, setTimerActive] = useState(false);
+      const [timeRemaining, setTimeRemaining] = useState(0);
+      const [timerPhase, setTimerPhase] = useState('idle');
+      const [currentRep, setCurrentRep] = useState(0);
+
+      const [soundEnabled, setSoundEnabled] = useState(true);
+      const [voiceEnabled, setVoiceEnabled] = useState(true);
+      const [showSettings, setShowSettings] = useState(false);
+      const [availableVoices, setAvailableVoices] = useState([]);
+      const [selectedVoiceName, setSelectedVoiceName] = useState(() => {
+        return localStorage.getItem('pullup-voice') || '';
+      });
+
+      const timerRef = useRef(null);
+      const level = LEVELS[currentLevel - 1];
+
+      // Load available voices
+      useEffect(() => {
+        const loadVoices = () => {
+          const voices = window.speechSynthesis?.getVoices() || [];
+          // Filter to English voices and sort by name
+          const englishVoices = voices.filter(v => v.lang.startsWith('en'));
+          setAvailableVoices(englishVoices.length > 0 ? englishVoices : voices);
+
+          // Restore saved voice
+          const savedVoiceName = localStorage.getItem('pullup-voice');
+          if (savedVoiceName) {
+            const savedVoice = voices.find(v => v.name === savedVoiceName);
+            if (savedVoice) {
+              setGlobalVoice(savedVoice);
+            }
+          }
+        };
+
+        loadVoices();
+        // Voices may load asynchronously
+        window.speechSynthesis?.addEventListener('voiceschanged', loadVoices);
+        return () => {
+          window.speechSynthesis?.removeEventListener('voiceschanged', loadVoices);
+        };
+      }, []);
+
+      const handleVoiceChange = (voiceName) => {
+        setSelectedVoiceName(voiceName);
+        localStorage.setItem('pullup-voice', voiceName);
+        const voice = availableVoices.find(v => v.name === voiceName);
+        setGlobalVoice(voice || null);
+        // Preview the voice
+        if (voice) {
+          speak("Let's get those pull-ups!", 1);
+        }
+      };
+
+      const getConsecutiveDays = (levelId) => {
+        const dates = graduationProgress[levelId] || [];
+        if (dates.length === 0) return 0;
+
+        const sortedDates = [...dates].sort((a, b) => new Date(b) - new Date(a));
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        const lastDate = new Date(sortedDates[0]);
+        lastDate.setHours(0, 0, 0, 0);
+
+        if (lastDate < yesterday) return 0;
+
+        let consecutive = 1;
+        let currentDate = lastDate;
+
+        for (let i = 1; i < sortedDates.length; i++) {
+          const prevDate = new Date(sortedDates[i]);
+          prevDate.setHours(0, 0, 0, 0);
+
+          const expectedPrev = new Date(currentDate);
+          expectedPrev.setDate(expectedPrev.getDate() - 1);
+
+          if (prevDate.getTime() === expectedPrev.getTime()) {
+            consecutive++;
+            currentDate = prevDate;
+          } else if (prevDate.getTime() === currentDate.getTime()) {
+            continue;
+          } else {
+            break;
+          }
+        }
+
+        return consecutive;
+      };
+
+      const consecutiveDays = getConsecutiveDays(currentLevel);
+      const daysNeeded = level.graduation.daysRequired;
+      const canGraduate = daysNeeded && consecutiveDays >= daysNeeded;
+
+      useEffect(() => {
+        localStorage.setItem('pullup-level', currentLevel.toString());
+      }, [currentLevel]);
+
+      useEffect(() => {
+        localStorage.setItem('pullup-sets-today', setsToday.toString());
+        localStorage.setItem('pullup-date', new Date().toDateString());
+      }, [setsToday]);
+
+      useEffect(() => {
+        localStorage.setItem('pullup-graduation', JSON.stringify(graduationProgress));
+      }, [graduationProgress]);
+
+      useEffect(() => {
+        if (timerActive && timeRemaining > 0) {
+          timerRef.current = setTimeout(() => {
+            const newTime = timeRemaining - 1;
+            setTimeRemaining(newTime);
+
+            if (newTime <= 10 && newTime > 0 && timerPhase === 'active') {
+              if (voiceEnabled) speak(newTime.toString(), 1.2);
+              if (soundEnabled) createBeep(newTime <= 5 ? 800 : 600, 0.1);
+            }
+
+            if (timerPhase === 'active' && level.timerSeconds > 15) {
+              const elapsed = level.timerSeconds - newTime;
+
+              if (elapsed === 5 && voiceEnabled) {
+                speak("You got this!", 1);
+              }
+              if (elapsed === 15 && voiceEnabled) {
+                const phrase = MID_TIMER_PHRASES[Math.floor(Math.random() * MID_TIMER_PHRASES.length)];
+                speak(phrase, 1);
+              }
+              if (elapsed === 25 && level.timerSeconds >= 40 && voiceEnabled) {
+                const funnyPhrases = [
+                  "Halfway there! You're basically Tarzan!",
+                  "Over halfway! Your grip strength is elite!",
+                  "Past the halfway mark! Looking strong!",
+                  "Halfway done! Piece of cake, right?"
+                ];
+                speak(funnyPhrases[Math.floor(Math.random() * funnyPhrases.length)], 1);
+              }
+              if (elapsed === 35 && level.timerSeconds >= 40 && voiceEnabled) {
+                const finalPush = [
+                  "Ten more seconds! You can do anything for 10 seconds!",
+                  "Final stretch! Don't you dare let go!",
+                  "Almost there! Show that bar who's boss!",
+                  "Last few seconds! Grip like your life depends on it!"
+                ];
+                speak(finalPush[Math.floor(Math.random() * finalPush.length)], 1);
+              }
+            }
+
+            if (timerPhase === 'active' && level.exerciseType === 'negative') {
+              if (newTime === 3 && voiceEnabled) {
+                const negPhrases = ["Slow and steady!", "Control it!", "Nice and slow!"];
+                speak(negPhrases[Math.floor(Math.random() * negPhrases.length)], 1);
+              }
+            }
+          }, 1000);
+        } else if (timerActive && timeRemaining === 0) {
+          if (timerPhase === 'countdown') {
+            setTimerPhase('active');
+            setTimeRemaining(level.timerSeconds);
+            if (voiceEnabled) speak('Go!', 1);
+            if (soundEnabled) createBeep(1000, 0.2);
+          } else if (timerPhase === 'active') {
+            setTimerPhase('complete');
+            setTimerActive(false);
+            if (voiceEnabled) {
+              const donePhrases = [
+                "Done! Crushed it!", "Time! That was solid!",
+                "Boom! Nailed it!", "Done! You're a machine!",
+                "Finished! Absolutely legendary!"
+              ];
+              speak(donePhrases[Math.floor(Math.random() * donePhrases.length)], 0.9);
+            }
+            if (soundEnabled) {
+              createBeep(800, 0.15);
+              setTimeout(() => createBeep(1000, 0.15), 150);
+              setTimeout(() => createBeep(1200, 0.3), 300);
+            }
+
+            if (level.exerciseType === 'negative') {
+              const newRep = currentRep + 1;
+              setCurrentRep(newRep);
+              if (newRep >= level.reps && voiceEnabled) {
+                setTimeout(() => {
+                  const setDonePhrases = [
+                    "Set complete! You're getting stronger!",
+                    "Full set done! Beast mode!",
+                    "That's a set! Mark it down!"
+                  ];
+                  speak(setDonePhrases[Math.floor(Math.random() * setDonePhrases.length)], 0.9);
+                }, 1500);
+              }
+            }
+          }
+        }
+
+        return () => { if (timerRef.current) clearTimeout(timerRef.current); };
+      }, [timerActive, timeRemaining, timerPhase, soundEnabled, voiceEnabled, level, currentRep]);
+
+      const startTimer = useCallback(() => {
+        setTimerPhase('countdown');
+        setTimeRemaining(3);
+        setTimerActive(true);
+        if (voiceEnabled) {
+          const readyPhrases = [
+            "Get ready!", "Here we go!", "Let's do this!",
+            "Time to hang!", "Grip that bar!"
+          ];
+          speak(readyPhrases[Math.floor(Math.random() * readyPhrases.length)], 0.9);
+        }
+      }, [voiceEnabled]);
+
+      const stopTimer = useCallback(() => {
+        setTimerActive(false);
+        setTimerPhase('idle');
+        setTimeRemaining(0);
+        window.speechSynthesis?.cancel();
+      }, []);
+
+      const handleSetComplete = (setNumber) => {
+        if (setsToday < setNumber) {
+          setSetsToday(setNumber);
+          setCurrentRep(0);
+
+          if (setNumber === 3) {
+            const today = new Date().toISOString().split('T')[0];
+            setGraduationProgress(prev => {
+              const levelDates = prev[currentLevel] || [];
+              if (!levelDates.includes(today)) {
+                return { ...prev, [currentLevel]: [...levelDates, today] };
+              }
+              return prev;
+            });
+          }
+
+          const msg = MOTIVATIONAL_MESSAGES[Math.floor(Math.random() * MOTIVATIONAL_MESSAGES.length)];
+          setMotivation(msg);
+          setShowMotivation(true);
+          if (voiceEnabled) {
+            const phrases = ['Nice!', 'Yes!', 'Great!'];
+            speak(phrases[Math.floor(Math.random() * phrases.length)], 1);
+          }
+          setTimeout(() => setShowMotivation(false), 1500);
+        }
+      };
+
+      const handleGraduate = () => {
+        if (canGraduate && currentLevel < 6) {
+          setShowGraduationCelebration(true);
+          if (voiceEnabled) speak('Congratulations! You leveled up!', 0.9);
+          setTimeout(() => {
+            setCurrentLevel(currentLevel + 1);
+            setSetsToday(0);
+            setCurrentRep(0);
+            stopTimer();
+            setShowGraduationCelebration(false);
+          }, 2500);
+        }
+      };
+
+      const handleGoBack = () => {
+        if (currentLevel > 1) {
+          setCurrentLevel(currentLevel - 1);
+          setSetsToday(0);
+          setCurrentRep(0);
+          stopTimer();
+        }
+      };
+
+      const formatTime = (seconds) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return mins > 0 ? `${mins}:${secs.toString().padStart(2, '0')}` : secs.toString();
+      };
+
+      const progressPercent = ((currentLevel - 1) / 5) * 100;
+
+      return (
+        <div style={{
+          minHeight: '100vh',
+          background: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 30%, #1e293b 70%, #0f172a 100%)',
+          padding: '16px',
+          paddingTop: 'max(16px, env(safe-area-inset-top))',
+          paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
+          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          color: '#e2e8f0'
+        }}>
+          <div style={{ maxWidth: '420px', margin: '0 auto' }}>
+
+            {showGraduationCelebration && (
+              <div style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(0,0,0,0.8)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 200
+              }}>
+                <div style={{ textAlign: 'center', animation: 'pulse 0.5s ease' }}>
+                  <div style={{ fontSize: '64px', marginBottom: '16px' }}>🎉</div>
+                  <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#22c55e' }}>LEVEL UP!</div>
+                  <div style={{ fontSize: '18px', color: '#a78bfa', marginTop: '8px' }}>
+                    Moving to {LEVELS[currentLevel]?.name}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {showMotivation && (
+              <div style={{
+                position: 'fixed',
+                top: '50%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                padding: '16px 32px',
+                borderRadius: '12px',
+                fontSize: '20px',
+                fontWeight: 'bold',
+                boxShadow: '0 8px 32px rgba(139, 92, 246, 0.5)',
+                zIndex: 100
+              }}>
+                {motivation}
+              </div>
+            )}
+
+            <div style={{ marginBottom: '20px' }}>
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '8px'
+              }}>
+                <span style={{ fontSize: '12px', color: '#94a3b8' }}>Level {currentLevel}/6</span>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    onClick={() => setSoundEnabled(!soundEnabled)}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: soundEnabled ? 'rgba(139, 92, 246, 0.3)' : 'rgba(100, 116, 139, 0.2)',
+                      color: soundEnabled ? '#a78bfa' : '#64748b',
+                      fontSize: '12px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {soundEnabled ? '🔊' : '🔇'}
+                  </button>
+                  <button
+                    onClick={() => setVoiceEnabled(!voiceEnabled)}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: voiceEnabled ? 'rgba(139, 92, 246, 0.3)' : 'rgba(100, 116, 139, 0.2)',
+                      color: voiceEnabled ? '#a78bfa' : '#64748b',
+                      fontSize: '12px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {voiceEnabled ? '🗣️' : '🔕'}
+                  </button>
+                  <button
+                    onClick={() => setShowSettings(!showSettings)}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '12px',
+                      border: 'none',
+                      background: showSettings ? 'rgba(139, 92, 246, 0.5)' : 'rgba(100, 116, 139, 0.2)',
+                      color: showSettings ? '#c4b5fd' : '#64748b',
+                      fontSize: '12px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ⚙️
+                  </button>
+                </div>
+              </div>
+              <div style={{
+                height: '8px',
+                background: 'rgba(100, 116, 139, 0.3)',
+                borderRadius: '4px',
+                overflow: 'hidden',
+                position: 'relative'
+              }}>
+                <div style={{
+                  height: '100%',
+                  width: `${progressPercent}%`,
+                  background: 'linear-gradient(90deg, #8b5cf6, #6366f1)',
+                  borderRadius: '4px',
+                  transition: 'width 0.5s ease'
+                }} />
+              </div>
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                marginTop: '4px',
+                fontSize: '9px',
+                color: '#64748b'
+              }}>
+                {['Hang', 'Scap', 'Rows', 'Band', 'Neg', 'Full!'].map((name, i) => (
+                  <span key={i} style={{ color: i + 1 <= currentLevel ? '#a78bfa' : '#64748b' }}>{name}</span>
+                ))}
+              </div>
+            </div>
+
+            {/* Settings Panel */}
+            {showSettings && (
+              <div style={{
+                background: 'rgba(30, 41, 59, 0.9)',
+                border: '1px solid rgba(139, 92, 246, 0.3)',
+                borderRadius: '16px',
+                padding: '16px',
+                marginBottom: '16px'
+              }}>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '12px'
+                }}>
+                  <span style={{ fontSize: '14px', fontWeight: '600', color: '#e2e8f0' }}>
+                    ⚙️ Voice Settings
+                  </span>
+                  <button
+                    onClick={() => setShowSettings(false)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#64748b',
+                      fontSize: '18px',
+                      cursor: 'pointer',
+                      padding: '4px'
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div style={{ marginBottom: '12px' }}>
+                  <label style={{
+                    display: 'block',
+                    fontSize: '12px',
+                    color: '#94a3b8',
+                    marginBottom: '6px'
+                  }}>
+                    Coach Voice
+                  </label>
+                  <select
+                    value={selectedVoiceName}
+                    onChange={(e) => handleVoiceChange(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid rgba(139, 92, 246, 0.3)',
+                      background: 'rgba(15, 23, 42, 0.8)',
+                      color: '#e2e8f0',
+                      fontSize: '14px',
+                      cursor: 'pointer',
+                      appearance: 'none',
+                      backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
+                      backgroundRepeat: 'no-repeat',
+                      backgroundPosition: 'right 12px center'
+                    }}
+                  >
+                    <option value="">Default Voice</option>
+                    {availableVoices.map((voice) => (
+                      <option key={voice.name} value={voice.name}>
+                        {voice.name} {voice.lang !== 'en-US' ? `(${voice.lang})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  onClick={() => speak("You got this! Keep pushing!", 1)}
+                  style={{
+                    width: '100%',
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                    color: '#fff',
+                    fontSize: '13px',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                >
+                  🔊 Test Voice
+                </button>
+
+                <p style={{
+                  fontSize: '11px',
+                  color: '#64748b',
+                  marginTop: '10px',
+                  textAlign: 'center'
+                }}>
+                  {availableVoices.length} voices available on your device
+                </p>
+              </div>
+            )}
+
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.2), rgba(99, 102, 241, 0.15))',
+              border: '2px solid rgba(139, 92, 246, 0.4)',
+              borderRadius: '20px',
+              padding: '20px',
+              marginBottom: '16px'
+            }}>
+              <div style={{
+                fontSize: '11px',
+                color: '#94a3b8',
+                textTransform: 'uppercase',
+                letterSpacing: '1px',
+                marginBottom: '8px'
+              }}>
+                Today's Mission
+              </div>
+
+              <h1 style={{
+                fontSize: '28px',
+                fontWeight: 'bold',
+                margin: '0 0 4px 0',
+                color: '#f1f5f9'
+              }}>
+                {level.name}
+              </h1>
+
+              <p style={{
+                fontSize: '16px',
+                color: '#c4b5fd',
+                margin: '0 0 16px 0',
+                fontStyle: 'italic'
+              }}>
+                "{level.instruction}"
+              </p>
+
+              <div style={{
+                background: 'rgba(0,0,0,0.2)',
+                borderRadius: '12px',
+                padding: '16px',
+                marginBottom: '16px'
+              }}>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-around',
+                  textAlign: 'center'
+                }}>
+                  <div>
+                    <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#a78bfa' }}>
+                      {level.exerciseType === 'timed' ? `${level.timerSeconds}s` :
+                       level.exerciseType === 'negative' ? `${level.reps}×${level.timerSeconds}s` :
+                       level.reps}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#94a3b8' }}>
+                      {level.exerciseType === 'timed' ? 'hold' :
+                       level.exerciseType === 'negative' ? 'negatives' : 'reps'}
+                    </div>
+                  </div>
+                  <div style={{ borderLeft: '1px solid rgba(255,255,255,0.1)', margin: '0 16px' }} />
+                  <div>
+                    <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#a78bfa' }}>3</div>
+                    <div style={{ fontSize: '12px', color: '#94a3b8' }}>sets</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{
+                display: 'flex',
+                gap: '10px',
+                justifyContent: 'center',
+                marginBottom: '8px'
+              }}>
+                {[1, 2, 3].map((setNum) => (
+                  <button
+                    key={setNum}
+                    onClick={() => handleSetComplete(setNum)}
+                    style={{
+                      width: '72px',
+                      height: '72px',
+                      borderRadius: '14px',
+                      border: 'none',
+                      fontSize: '22px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      background: setsToday >= setNum
+                        ? 'linear-gradient(135deg, #22c55e, #16a34a)'
+                        : 'rgba(100, 116, 139, 0.3)',
+                      color: setsToday >= setNum ? '#fff' : '#94a3b8',
+                      transform: setsToday >= setNum ? 'scale(1.05)' : 'scale(1)',
+                      boxShadow: setsToday >= setNum ? '0 4px 16px rgba(34, 197, 94, 0.4)' : 'none'
+                    }}
+                  >
+                    {setsToday >= setNum ? '✓' : `Set ${setNum}`}
+                  </button>
+                ))}
+              </div>
+
+              <p style={{
+                textAlign: 'center',
+                fontSize: '13px',
+                color: setsToday === 3 ? '#22c55e' : '#64748b',
+                margin: 0,
+                fontWeight: setsToday === 3 ? '600' : '400'
+              }}>
+                {setsToday === 0 && "Tap each set when complete"}
+                {setsToday === 1 && "1 down, 2 to go!"}
+                {setsToday === 2 && "One more set!"}
+                {setsToday === 3 && "✓ All sets done today!"}
+              </p>
+            </div>
+
+            {(level.exerciseType === 'timed' || level.exerciseType === 'negative') && (
+              <div style={{
+                background: 'rgba(30, 41, 59, 0.8)',
+                borderRadius: '16px',
+                padding: '20px',
+                marginBottom: '16px',
+                textAlign: 'center'
+              }}>
+                <div style={{
+                  fontSize: timerPhase === 'active' ? '64px' : '40px',
+                  fontWeight: 'bold',
+                  fontFamily: 'monospace',
+                  color: timerPhase === 'countdown' ? '#fbbf24' :
+                         timerPhase === 'active' && timeRemaining <= 5 ? '#ef4444' :
+                         timerPhase === 'complete' ? '#22c55e' : '#e2e8f0',
+                  marginBottom: '8px',
+                  transition: 'all 0.3s ease',
+                  textShadow: timerPhase === 'active' && timeRemaining <= 5 ? '0 0 20px rgba(239, 68, 68, 0.5)' : 'none'
+                }}>
+                  {timerPhase === 'idle' && formatTime(level.timerSeconds)}
+                  {timerPhase === 'countdown' && timeRemaining}
+                  {timerPhase === 'active' && formatTime(timeRemaining)}
+                  {timerPhase === 'complete' && '✓'}
+                </div>
+
+                {level.exerciseType === 'negative' && (
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    marginBottom: '12px'
+                  }}>
+                    {Array.from({ length: level.reps }, (_, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '50%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '12px',
+                          fontWeight: 'bold',
+                          background: i < currentRep ? '#22c55e' : 'rgba(100, 116, 139, 0.3)',
+                          color: i < currentRep ? '#fff' : '#64748b'
+                        }}
+                      >
+                        {i < currentRep ? '✓' : i + 1}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+                  {!timerActive && timerPhase !== 'complete' && (
+                    <button
+                      onClick={startTimer}
+                      style={{
+                        padding: '14px 40px',
+                        borderRadius: '12px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #22c55e, #16a34a)',
+                        color: '#fff',
+                        fontSize: '16px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                        boxShadow: '0 4px 16px rgba(34, 197, 94, 0.4)'
+                      }}
+                    >
+                      ▶ Start
+                    </button>
+                  )}
+
+                  {timerActive && (
+                    <button
+                      onClick={stopTimer}
+                      style={{
+                        padding: '14px 40px',
+                        borderRadius: '12px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #ef4444, #dc2626)',
+                        color: '#fff',
+                        fontSize: '16px',
+                        fontWeight: '600',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ⏹ Stop
+                    </button>
+                  )}
+
+                  {timerPhase === 'complete' && (
+                    <button
+                      onClick={() => { setTimerPhase('idle'); setTimeRemaining(0); }}
+                      style={{
+                        padding: '14px 32px',
+                        borderRadius: '12px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                        color: '#fff',
+                        fontSize: '16px',
+                        fontWeight: '600',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ↺ Again
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div style={{
+              background: canGraduate
+                ? 'linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(22, 163, 74, 0.15))'
+                : 'rgba(30, 41, 59, 0.5)',
+              border: canGraduate
+                ? '2px solid rgba(34, 197, 94, 0.5)'
+                : '1px solid rgba(100, 116, 139, 0.3)',
+              borderRadius: '16px',
+              padding: '16px',
+              marginBottom: '16px'
+            }}>
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '12px'
+              }}>
+                <div>
+                  <div style={{ fontSize: '12px', color: '#94a3b8', marginBottom: '2px' }}>
+                    {currentLevel === 6 ? 'You made it!' : 'Progress to Next Level'}
+                  </div>
+                  <div style={{ fontSize: '18px', fontWeight: 'bold', color: canGraduate ? '#22c55e' : '#e2e8f0' }}>
+                    {currentLevel === 6
+                      ? '🏆 Full Pull-up Master!'
+                      : `${consecutiveDays} / ${daysNeeded} days`}
+                  </div>
+                </div>
+                {currentLevel < 6 && (
+                  <div style={{ fontSize: '24px' }}>
+                    {consecutiveDays > 0 ? '🔥' : '💤'}
+                  </div>
+                )}
+              </div>
+
+              {currentLevel < 6 && (
+                <>
+                  <div style={{
+                    height: '8px',
+                    background: 'rgba(100, 116, 139, 0.3)',
+                    borderRadius: '4px',
+                    overflow: 'hidden',
+                    marginBottom: '12px'
+                  }}>
+                    <div style={{
+                      height: '100%',
+                      width: `${Math.min(100, (consecutiveDays / daysNeeded) * 100)}%`,
+                      background: canGraduate
+                        ? 'linear-gradient(90deg, #22c55e, #16a34a)'
+                        : 'linear-gradient(90deg, #fbbf24, #f59e0b)',
+                      borderRadius: '4px',
+                      transition: 'width 0.5s ease'
+                    }} />
+                  </div>
+
+                  <p style={{
+                    fontSize: '12px',
+                    color: '#94a3b8',
+                    margin: '0 0 12px 0',
+                    textAlign: 'center'
+                  }}>
+                    {canGraduate
+                      ? `Ready to advance to ${LEVELS[currentLevel].name}!`
+                      : `Complete 3 sets for ${daysNeeded - consecutiveDays} more day${daysNeeded - consecutiveDays !== 1 ? 's' : ''} to unlock next level`}
+                  </p>
+
+                  <div style={{ display: 'flex', gap: '10px' }}>
+                    <button
+                      onClick={handleGoBack}
+                      disabled={currentLevel === 1}
+                      style={{
+                        flex: 1,
+                        padding: '12px',
+                        borderRadius: '10px',
+                        border: '1px solid rgba(100, 116, 139, 0.5)',
+                        background: 'rgba(100, 116, 139, 0.2)',
+                        color: currentLevel === 1 ? '#475569' : '#e2e8f0',
+                        fontSize: '14px',
+                        fontWeight: '600',
+                        cursor: currentLevel === 1 ? 'not-allowed' : 'pointer'
+                      }}
+                    >
+                      ← Go Back
+                    </button>
+                    <button
+                      onClick={handleGraduate}
+                      disabled={!canGraduate}
+                      style={{
+                        flex: 1,
+                        padding: '12px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: canGraduate
+                          ? 'linear-gradient(135deg, #22c55e, #16a34a)'
+                          : 'rgba(100, 116, 139, 0.3)',
+                        color: canGraduate ? '#fff' : '#475569',
+                        fontSize: '14px',
+                        fontWeight: '600',
+                        cursor: canGraduate ? 'pointer' : 'not-allowed',
+                        boxShadow: canGraduate ? '0 4px 16px rgba(34, 197, 94, 0.4)' : 'none'
+                      }}
+                    >
+                      {canGraduate ? '🎉 Graduate!' : `🔒 ${daysNeeded - consecutiveDays} days left`}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div style={{
+              background: 'rgba(30, 41, 59, 0.5)',
+              borderRadius: '12px',
+              overflow: 'hidden',
+              marginBottom: '16px'
+            }}>
+              <button
+                onClick={() => setShowTips(!showTips)}
+                style={{
+                  width: '100%',
+                  padding: '14px 16px',
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#e2e8f0',
+                  fontSize: '14px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center'
+                }}
+              >
+                <span>📋 How to do it</span>
+                <span style={{
+                  transform: showTips ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.3s ease'
+                }}>▼</span>
+              </button>
+
+              {showTips && (
+                <div style={{ padding: '0 16px 16px 16px' }}>
+                  <ExerciseAnimation levelId={level.id} />
+                  <ul style={{
+                    margin: 0,
+                    paddingLeft: '20px',
+                    color: '#94a3b8',
+                    fontSize: '13px',
+                    lineHeight: '1.8'
+                  }}>
+                    {level.tips.map((tip, i) => <li key={i}>{tip}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <div style={{
+              background: 'rgba(15, 23, 42, 0.5)',
+              borderRadius: '12px',
+              padding: '12px'
+            }}>
+              <div style={{
+                fontSize: '11px',
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: '1px',
+                marginBottom: '8px'
+              }}>
+                All Levels
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {LEVELS.map((l) => {
+                  const days = getConsecutiveDays(l.id);
+                  const needed = l.graduation.daysRequired;
+                  const isComplete = needed ? days >= needed : l.id < currentLevel;
+                  return (
+                    <div
+                      key={l.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '6px 10px',
+                        borderRadius: '6px',
+                        background: l.id === currentLevel ? 'rgba(139, 92, 246, 0.2)' : 'transparent',
+                        opacity: l.id > currentLevel ? 0.5 : 1
+                      }}
+                    >
+                      <span style={{
+                        width: '20px',
+                        height: '20px',
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '10px',
+                        fontWeight: 'bold',
+                        background: isComplete && l.id < currentLevel ? '#22c55e' :
+                                   l.id === currentLevel ? '#8b5cf6' : '#475569',
+                        color: '#fff'
+                      }}>
+                        {isComplete && l.id < currentLevel ? '✓' : l.id}
+                      </span>
+                      <span style={{
+                        flex: 1,
+                        fontSize: '12px',
+                        color: l.id === currentLevel ? '#e2e8f0' : '#64748b',
+                        fontWeight: l.id === currentLevel ? '600' : '400'
+                      }}>
+                        {l.name}
+                      </span>
+                      <span style={{ fontSize: '11px', color: '#64748b' }}>{l.target}</span>
+                      {l.id <= currentLevel && needed && (
+                        <span style={{
+                          fontSize: '10px',
+                          color: days >= needed ? '#22c55e' : '#fbbf24',
+                          fontWeight: '500'
+                        }}>
+                          {days}/{needed}d
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <p style={{
+              textAlign: 'center',
+              color: '#475569',
+              marginTop: '16px',
+              fontSize: '11px'
+            }}>
+              Complete 3 sets daily to build your streak
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<PullUpTrainer />);
+  </script>
+</body>
+</html>
